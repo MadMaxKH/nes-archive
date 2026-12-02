@@ -1,0 +1,113 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Create web catalog app
+        run: |
+          mkdir -p www
+          cat << 'EOF' > www/index.html
+          <!DOCTYPE html>
+          <html lang="ru">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+            <title>NES Archive</title>
+            <style>
+              body { font-family: sans-serif; background: #121212; color: #f5f5f5; margin: 0; padding: 16px; }
+              h1 { font-size: 22px; margin: 0 0 12px; }
+              input { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 8px; border: 1px solid #333; background: #1e1e1e; color: #fff; font-size: 16px; margin-bottom: 16px; }
+              .card { background: #1e1e1e; border-radius: 12px; padding: 12px; margin-bottom: 12px; display: flex; gap: 12px; align-items: center; }
+              .card img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; background: #2c2c2c; }
+              .info { flex: 1; }
+              .title { font-weight: bold; font-size: 16px; margin-bottom: 4px; }
+              .meta { font-size: 12px; color: #aaa; margin-bottom: 6px; }
+              .desc { font-size: 13px; color: #ddd; margin-bottom: 8px; }
+              .btn { display: inline-block; padding: 8px 14px; background: #2ea043; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 13px; }
+            </style>
+          </head>
+          <body>
+            <h1>NES Archive</h1>
+            <input id="search" type="text" placeholder="Поиск игры по названию..." oninput="render()" />
+            <div id="list">Загрузка каталога...</div>
+            <script>
+              const JSON_URL = "https://raw.githubusercontent.com/MadMaxKH/nes-archive/main/games.json";
+              let games = [];
+
+              async function loadGames() {
+                try {
+                  const res = await fetch(JSON_URL + "?t=" + Date.now());
+                  games = await res.json();
+                  render();
+                } catch (e) {
+                  document.getElementById("list").innerHTML = "Ошибка загрузки games.json";
+                }
+              }
+
+              function render() {
+                const q = document.getElementById("search").value.toLowerCase().trim();
+                const filtered = games.filter(g => (g.title || "").toLowerCase().includes(q));
+                const list = document.getElementById("list");
+                if (!filtered.length) {
+                  list.innerHTML = "<p>Игры не найдены</p>";
+                  return;
+                }
+                list.innerHTML = filtered.map(g => `
+                  <div class="card">
+                    <img src="${g.cover || ""}" alt="" />
+                    <div class="info">
+                      <div class="title">${g.title || "Без названия"}</div>
+                      <div class="meta">${g.genre || ""} ${g.year ? "• " + g.year : ""}</div>
+                      <div class="desc">${g.description || ""}</div>
+                      <a class="btn" href="${g.download_url || "#"}" download>Скачать ROM</a>
+                    </div>
+                  </div>
+                `).join("");
+              }
+
+              loadGames();
+            </script>
+          </body>
+          </html>
+          EOF
+
+      - name: Init Capacitor Android project
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "NES Archive" "com.madmaxkh.nesarchive" --web-dir www
+          npx cap add android
+
+      - name: Allow cleartext/external traffic and build APK
+        run: |
+          cd android
+          ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nes-archive-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
