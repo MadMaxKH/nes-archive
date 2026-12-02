@@ -1,0 +1,11 @@
+[
+  {
+    "id": 1,
+    "title": "Tank (All Hack)",
+    "genre": "Action / Танчики",
+    "year": "1985",
+    "description": "Хак-версия классических танчиков.",
+    "cover": "https://upload.wikimedia.org/wikipedia/en/0/07/Battle_City_NES_cover.jpg",
+    "download_url": "https://raw.githubusercontent.com/MadMaxKH/nes-archive/main/Tank_all_hack.nes"
+  }
+]
